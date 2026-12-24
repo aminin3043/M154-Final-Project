@@ -5,11 +5,126 @@ format: html
 
 ```{r}
 library(tidyverse)
+library(dplyr)
 
 Milkweed_Data <- read.delim("Milkweed.csv")
 ```
 ```{r}
-library(tidyverse)
+Milkweed_clean <- Milkweed_Data %>%
+  filter(
+    !is.na(decimalLatitude), decimalLatitude != "",
+    !is.na(decimalLongitude), decimalLongitude != "",
+  )
+```
 
-Milkweed_Data <- read.delim("Milkweed.csv")
+```{r}
+library(ggplot2)
+ggplot(Milkweed_clean, aes(x = decimalLongitude,
+                       y = decimalLatitude)) +
+  geom_point(color = "steelblue", alpha = 0.5, size = 0.25) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  labs(
+    title = "Geographic Distribution of Observations",
+    x = "Longitude",
+    y = "Latitude"
+  ) +
+  theme_minimal()
+```
+```{r}
+Milkweed_clean2 <- Milkweed_clean %>%
+  filter(
+    !is.na(elevation), elevation != ""
+  )
+```
+
+```{r}
+ggplot(Milkweed_clean2, aes(x = decimalLongitude,
+                       y = decimalLatitude,
+                       color = elevation)) +
+  geom_point(alpha = 0.7, size = 0.25) +
+  scale_color_viridis_c(
+  name = "Elevation (m)",
+  option = "plasma"
+)+
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(20, 50)
+  ) +
+  labs(
+    title = "Geographic Distribution by Elevation",
+    x = "Longitude",
+    y = "Latitude"
+  ) +
+  theme_minimal()
+```
+```{r}
+species_counts <- Milkweed_clean %>%
+  filter(!is.na(species), species != "") %>%
+  count(species, name = "frequency") %>%
+  arrange(desc(frequency)) %>%
+  mutate(rank = row_number())
+
+ggplot(species_counts, aes(x = rank, y = frequency)) +
+  geom_col(fill = "steelblue") +
+  labs(
+    title = "Frequency of Species Observations",
+    x = "Species Rank (Most to Least Frequent)",
+    y = "Number of Observations"
+  ) +
+  scale_x_continuous(
+    breaks = species_counts$rank
+  ) +
+  theme_minimal()
+
+species_table <- species_counts %>%
+  select(rank, species, frequency)
+
+print(species_table)
+```
+```{r}
+ggplot(species_counts, aes(x = rank, y = frequency,
+                           fill = rank == 1)) +
+  geom_col() +
+  scale_fill_manual(
+    values = c("TRUE" = "red", "FALSE" = "steelblue"),
+    guide = "none"
+  ) +
+  labs(
+    title = "Frequency of Species Observations",
+    x = "Species Rank (Most to Least Frequent)",
+    y = "Number of Observations"
+  ) +
+  theme_minimal()
+
+
+most_common_species <- species_counts$species[1]
+
+ggplot(Milkweed_clean, aes(x = decimalLongitude,
+                           y = decimalLatitude)) +
+  geom_point(
+    data = filter(Milkweed_clean, species != most_common_species),
+    color = "steelblue",
+    alpha = 0.5,
+    size = 0.25
+  ) +
+  geom_point(
+    data = filter(Milkweed_clean, species == most_common_species),
+    color = "red",
+    alpha = 0.7,
+    size = 0.4
+  ) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  labs(
+    title = "Geographic Distribution of Milkweed Observations",
+    subtitle = paste("Red points:", most_common_species),
+    x = "Longitude",
+    y = "Latitude"
+  ) +
+  theme_minimal()
 ```
