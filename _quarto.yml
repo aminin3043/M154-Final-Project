@@ -1,0 +1,18 @@
+
+project:
+  type: website
+  output-dir: docs
+  render:
+    - FinalProjectWebsite.qmd
+
+website:
+  title: "Final Project"
+  navbar:
+    left:
+      - text: Home
+        href: FinalProjectWebsite.qmd
+
+format:
+  html:
+    theme: cosmo
+    toc: true

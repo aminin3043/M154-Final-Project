@@ -1,5 +1,5 @@
 ---
-title: "FinalProject"
+title: "Final Project"
 format: html
 ---
 
