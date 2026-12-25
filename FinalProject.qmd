@@ -128,3 +128,695 @@ ggplot(Milkweed_clean, aes(x = decimalLongitude,
   ) +
   theme_minimal()
 ```
+```{r}
+ggplot(Milkweed_clean,
+       aes(x = decimalLongitude,
+           y = decimalLatitude,
+           color = species)) +
+  geom_point(alpha = 0.6, size = 0.25) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  labs(
+    title = "Geographic Distribution of Milkweed Species",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Species"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+  )
+```
+```{r}
+ggplot(Milkweed_clean,
+       aes(x = decimalLongitude,
+           y = decimalLatitude,
+           color = species)) +
+  geom_point(alpha = 0.6, size = 0.8) +
+  coord_cartesian(
+    xlim = c(-100, -94),
+    ylim = c(36, 42)
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  labs(
+    title = "Geographic Distribution of Milkweed Species in the Central Region",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Species"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+  )
+```
+```{r}
+ggplot(Milkweed_clean,
+       aes(x = decimalLongitude,
+           y = decimalLatitude,
+           color = species)) +
+  geom_point(alpha = 0.6, size = 0.85) +
+  coord_cartesian(
+    xlim = c(-93, -88),
+    ylim = c(42, 47)
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  labs(
+    title = "Geographic Distribution of Milkweed Species in the Northern Great Lakes Region",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Species"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+  )
+```
+```{r}
+ggplot(Milkweed_clean,
+       aes(x = decimalLongitude,
+           y = decimalLatitude,
+           color = species)) +
+  geom_point(alpha = 0.6, size = 0.8) +
+  coord_cartesian(
+    xlim = c(-82, -71),
+    ylim = c(36, 46)
+  ) +
+  scale_color_viridis_d(option = "turbo") +
+  labs(
+    title = "Geographic Distribution of Milkweed Species in the Central Region",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Species"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+  )
+```
+```{r}
+# Making my SVM model to predict species based on coordinate location
+library(dplyr)
+library(e1071)
+library(caret)
+library(kernlab)
+
+species_counts <- Milkweed_clean %>%
+  filter(
+    !is.na(species),
+    trimws(species) != "",
+    !is.na(decimalLongitude),
+    !is.na(decimalLatitude)
+  ) %>%
+  count(species, name = "frequency")
+
+# I only use species with 100+ observations
+Milkweed_SVM <- Milkweed_clean %>%
+  filter(
+    !is.na(species),
+    trimws(species) != "",
+    !is.na(decimalLongitude),
+    !is.na(decimalLatitude)
+  ) %>%
+  left_join(species_counts, by = "species") %>%
+  mutate(
+    species_group = ifelse(
+      frequency >= 100,
+      species,
+      "Other"
+    )
+  ) %>%
+  mutate(species_group = as.factor(species_group))
+
+Milkweed_SVM %>%
+  count(species_group, sort = TRUE)
+
+# I use 80% of the data for training and reserve the other 20% for testing
+set.seed(154)
+
+train_index <- createDataPartition(
+  Milkweed_SVM$species_group,
+  p = 0.8,
+  list = FALSE
+)
+
+train_data <- Milkweed_SVM[train_index, ]
+test_data <- Milkweed_SVM[-train_index, ]
+
+# I use a radial SVM because I expect boundaries to be nonlinear 
+# I am also tuning to find the best hyperparameters and using those to make the model
+set.seed(154)
+
+train_control <- trainControl(
+  method = "cv",
+  number = 3
+)
+
+svm_tuning <- train(
+  species_group ~ decimalLongitude + decimalLatitude,
+  data = train_data,
+  method = "svmRadial",
+  trControl = train_control,
+  tuneGrid = expand.grid(
+    sigma = c(0.01, 0.1),
+    C = c(1, 10, 100)
+  ),
+  metric = "Accuracy"
+)
+
+print(svm_tuning)
+print(svm_tuning$bestTune)
+
+print(svm_tuning)
+print(svm_tuning$bestTune)
+
+predictions <- predict(
+  svm_tuning,
+  newdata = test_data
+)
+
+confusion_matrix <- confusionMatrix(
+  predictions,
+  test_data$species_group
+)
+
+print(confusion_matrix)
+
+accuracy <- confusion_matrix$overall["Accuracy"]
+
+print(accuracy)
+```
+
+```{r}
+ggplot(train_data, aes(x = species_group)) +
+  geom_bar(fill = "steelblue") +
+  coord_flip() +
+  labs(
+    title = "Number of Observations per Species",
+    x = "Species",
+    y = "Number of Observations"
+  ) +
+  theme_minimal()
+
+species_performance <- as.data.frame(
+  confusion_matrix$byClass
+)
+
+species_performance$Species <- rownames(
+  species_performance
+)
+
+species_performance <- species_performance %>%
+  select(
+    Species,
+    Sensitivity,
+    Specificity,
+    `Pos Pred Value`
+  ) %>%
+  arrange(desc(Sensitivity))
+
+print(species_performance)
+```
+```{r}
+# I use observations only from the California region 
+Milkweed_CAregion <- Milkweed_clean %>%
+  filter(
+    !is.na(species),
+    trimws(species) != "",
+    !is.na(decimalLongitude),
+    !is.na(decimalLatitude),
+    decimalLongitude >= -125,
+    decimalLongitude <= -114,
+    decimalLatitude >= 32,
+    decimalLatitude <= 42
+  ) %>%
+  mutate(species = trimws(species))
+
+# I use only the five most common species in CA
+top_5_species <- Milkweed_CAregion %>%
+  count(species, sort = TRUE) %>%
+  slice_head(n = 5) %>%
+  pull(species)
+
+print(top_5_species)
+
+Milkweed_CAregion <- Milkweed_CAregion %>%
+  mutate(
+    species_group = ifelse(
+      species %in% top_5_species,
+      species,
+      "Other"
+    )
+  ) %>%
+  mutate(species_group = as.factor(species_group))
+
+table(Milkweed_CAregion$species_group)
+
+# training and testing slpit
+set.seed(154)
+train_index <- createDataPartition(
+  Milkweed_CAregion$species_group,
+  p = 0.8,
+  list = FALSE
+)
+
+train_data <- Milkweed_CAregion[train_index, ]
+test_data <- Milkweed_CAregion[-train_index, ]
+
+set.seed(154)
+
+svm_tuning_CAregion <- train(
+  species_group ~ decimalLongitude + decimalLatitude,
+  data = train_data,
+  method = "svmRadial",
+  trControl = trainControl(
+    method = "cv",
+    number = 3
+  ),
+  tuneGrid = expand.grid(
+    sigma = c(0.01, 0.1),
+    C = c(1, 10, 100)
+  ),
+  metric = "Accuracy"
+)
+
+print(svm_tuning_CAregion)
+print(svm_tuning_CAregion$bestTune)
+
+predictions_CAregion <- predict(
+  svm_tuning_CAregion,
+  newdata = test_data
+)
+
+confusion_matrix_CAregion <- confusionMatrix(
+  predictions_CAregion,
+  test_data$species_group
+)
+
+print(confusion_matrix_CAregion)
+
+accuracy_CAregion <- confusion_matrix_CAregion$overall["Accuracy"]
+
+print(accuracy_CAregion)
+
+```
+```{r}
+# Because species prediction is tenuous, I am switching to occurrence prediction 
+# First, I need to add background points which count as points where there is no milkweed
+
+Milkweed_presence <- Milkweed_clean %>%
+  filter(
+    !is.na(decimalLongitude),
+    !is.na(decimalLatitude),
+    decimalLongitude >= -125,
+    decimalLongitude <= -65,
+    decimalLatitude >= 23,
+    decimalLatitude <= 50
+  ) %>%
+  mutate(occurrence = 1) %>%
+  select(decimalLongitude, decimalLatitude, occurrence)
+
+set.seed(154)
+
+n_background <- nrow(Milkweed_presence)/3
+
+Milkweed_background <- data.frame(
+  decimalLongitude = runif(
+    n_background,
+    min = -125,
+    max = -65
+  ),
+  decimalLatitude = runif(
+    n_background,
+    min = 23,
+    max = 50
+  ),
+  occurrence = 0
+)
+
+# I combine present and absent points
+Milkweed_presence_absence <- bind_rows(
+  Milkweed_presence,
+  Milkweed_background
+)
+
+# I make presence and absence a factor so we can predict a probability
+Milkweed_presence_absence$occurrence <- factor(
+  Milkweed_presence_absence$occurrence,
+  levels = c(0, 1),
+  labels = c("Absence", "Presence")
+)
+table(Milkweed_presence_absence$occurrence)
+
+
+ggplot(Milkweed_presence_absence,
+       aes(x = decimalLongitude,
+           y = decimalLatitude,
+           color = occurrence)) +
+  geom_point(alpha = 0.5, size = 0.25) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "red",
+      "Presence" = "steelblue"
+    )
+  ) +
+  labs(
+    title = "Milkweed Presence and Background Points",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Occurrence"
+  ) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  theme_minimal()
+
+```
+```{r}
+library(class)
+
+# I remove missing coordinates
+Milkweed_model_data <- Milkweed_presence_absence %>%
+  filter(
+    !is.na(decimalLongitude),
+    !is.na(decimalLatitude),
+    !is.na(occurrence)
+  ) %>%
+  mutate(
+    occurrence = factor(
+      occurrence,
+      levels = c("Absence", "Presence")
+    )
+  )
+
+set.seed(154)
+train_index <- createDataPartition(
+  Milkweed_model_data$occurrence,
+  p = 0.8,
+  list = FALSE
+)
+
+train_data <- Milkweed_model_data[train_index, ]
+test_data <- Milkweed_model_data[-train_index, ]
+
+# SVM Model
+set.seed(154)
+
+svm_tuning <- train(
+  occurrence ~ decimalLongitude + decimalLatitude,
+  data = train_data,
+  method = "svmRadial",
+  preProcess = c("center", "scale"),
+  trControl = trainControl(
+    method = "cv",
+    number = 3
+  ),
+  tuneGrid = expand.grid(
+    sigma = c(0.01, 0.1, 1),
+    C = c(1, 10, 100)
+  ),
+  metric = "Accuracy"
+)
+
+# These are the tuning results
+print(svm_tuning)
+print(svm_tuning$bestTune)
+
+# Now we test how well the model predicts whether there is milkweed at a location or not
+svm_predictions <- predict(
+  svm_tuning,
+  newdata = test_data
+)
+
+svm_confusion <- confusionMatrix(
+  svm_predictions,
+  test_data$occurrence,
+  positive = "Presence"
+)
+print(svm_confusion)
+
+# KNN Model
+
+set.seed(154)
+
+knn_tuning <- train(
+  occurrence ~ decimalLongitude + decimalLatitude,
+  data = train_data,
+  method = "knn",
+  preProcess = c("center", "scale"),
+  trControl = trainControl(
+    method = "cv",
+    number = 3
+  ),
+  tuneGrid = expand.grid(
+    k = c(3, 5, 7, 9, 11, 15, 21, 31)
+  ),
+  metric = "Accuracy"
+)
+
+# Here are the tuning results
+print(knn_tuning)
+print(knn_tuning$bestTune)
+
+# Now we test the KNN model's prediction
+knn_predictions <- predict(
+  knn_tuning,
+  newdata = test_data
+)
+
+knn_confusion <- confusionMatrix(
+  knn_predictions,
+  test_data$occurrence,
+  positive = "Presence"
+)
+
+print(knn_confusion)
+
+
+# Now we compare the models
+
+model_comparison <- data.frame(
+  Model = c("SVM", "KNN"),
+  Accuracy = c(
+    svm_confusion$overall["Accuracy"],
+    knn_confusion$overall["Accuracy"]
+  ),
+  Kappa = c(
+    svm_confusion$overall["Kappa"],
+    knn_confusion$overall["Kappa"]
+  ),
+  Sensitivity = c(
+    svm_confusion$byClass["Sensitivity"],
+    knn_confusion$byClass["Sensitivity"]
+  ),
+  Specificity = c(
+    svm_confusion$byClass["Specificity"],
+    knn_confusion$byClass["Specificity"]
+  )
+)
+
+print(model_comparison)
+```
+```{r}
+# Now we will plot all of the occurrences and predictions
+
+prediction_grid <- expand.grid(
+  decimalLongitude = seq(-125, -65, length.out = 250),
+  decimalLatitude = seq(23, 50, length.out = 150)
+)
+
+# Find the SVM predictions occurrence across the entire grid
+svm_map_predictions <- predict(
+  svm_tuning,
+  newdata = prediction_grid
+)
+
+# Now we add the predictions to grid
+svm_map_data <- prediction_grid %>%
+  mutate(
+    predicted_occurrence = svm_map_predictions
+  )
+
+
+# Find the KNN predictions occurrence across the entire grid
+
+knn_map_predictions <- predict(
+  knn_tuning,
+  newdata = prediction_grid
+)
+
+knn_map_data <- prediction_grid %>%
+  mutate(
+    predicted_occurrence = knn_map_predictions
+  )
+
+# Here is the actual map of the milkweed occurrences
+
+actual_map <- ggplot(
+  Milkweed_presence_absence,
+  aes(
+    x = decimalLongitude,
+    y = decimalLatitude,
+    color = occurrence
+  )
+) +
+  geom_point(alpha = 0.5, size = 0.4) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "red",
+      "Presence" = "steelblue"
+    )
+  ) +
+  coord_fixed() +
+  labs(
+    title = "Actual Milkweed Occurrences",
+    subtitle = "Recorded observations and background points",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Occurrence"
+  ) +
+  theme_minimal()
+
+print(actual_map)
+
+svm_map <- ggplot(
+  svm_map_data,
+  aes(
+    x = decimalLongitude,
+    y = decimalLatitude,
+    color = predicted_occurrence
+  )
+) +
+  geom_point(size = 0.6) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "lightyellow",
+      "Presence" = "darkgreen"
+    )
+  ) +
+  coord_fixed() +
+  labs(
+    title = "SVM Predicted Milkweed Occurrences",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Prediction"
+  ) +
+  theme_minimal()
+
+print(svm_map)
+
+knn_map <- ggplot(
+  knn_map_data,
+  aes(
+    x = decimalLongitude,
+    y = decimalLatitude,
+    color = predicted_occurrence
+  )
+) +
+  geom_point(size = 0.6) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "lightyellow",
+      "Presence" = "darkgreen"
+    )
+  ) +
+  coord_fixed() +
+  labs(
+    title = "KNN Predicted Milkweed Occurrences",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Prediction"
+  ) +
+  theme_minimal()
+
+print(knn_map)
+```
+```{r}
+comparison_data <- test_data %>%
+  mutate(
+    SVM_prediction = svm_predictions,
+    KNN_prediction = knn_predictions
+  )
+
+
+actual_plot <- ggplot(
+  comparison_data,
+  aes(x = decimalLongitude,
+      y = decimalLatitude,
+      color = occurrence)
+) +
+  geom_point(size = 0.7, alpha = 0.45) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "gray70",
+      "Presence" = "darkgreen"
+    )
+  ) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  labs(
+    title = "Actual Milkweed Occurrences",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Actual"
+  ) +
+  theme_minimal()
+print(actual_plot)
+
+svm_plot <- ggplot(
+  comparison_data,
+  aes(x = decimalLongitude,
+      y = decimalLatitude,
+      color = SVM_prediction)
+) +
+  geom_point(size = 0.7, alpha = 0.45) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "gray70",
+      "Presence" = "red"
+    )
+  ) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  labs(
+    title = "SVM Predicted Occurrences",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Prediction"
+  ) +
+  theme_minimal()
+print(svm_plot)
+
+knn_plot <- ggplot(
+  comparison_data,
+  aes(x = decimalLongitude,
+      y = decimalLatitude,
+      color = KNN_prediction)
+) +
+  geom_point(size = 0.7, alpha = 0.45) +
+  scale_color_manual(
+    values = c(
+      "Absence" = "gray70",
+      "Presence" = "blue"
+    )
+  ) +
+  coord_cartesian(
+    xlim = c(-125, -65),
+    ylim = c(23, 50)
+  ) +
+  labs(
+    title = "KNN Predicted Occurrences",
+    x = "Longitude",
+    y = "Latitude",
+    color = "Prediction"
+  ) +
+  theme_minimal()
+print(knn_plot)
+```
